@@ -1,27 +1,35 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { apiRequest } from "../../lib/api";
 
 function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-
     if (!email.trim()) {
       setError("Please enter your registered email address.");
       return;
     }
 
+    setBusy(true);
     setError("");
-
-    // Frontend demonstration only.
-    // Actual password recovery requires backend integration.
-
-    console.log("Password recovery requested for:", email);
-
-    setSubmitted(true);
+    try {
+      const result = await apiRequest("/auth/forgot-password", {
+        method: "POST",
+        body: { email },
+      });
+      setMessage(result.message);
+      setSubmitted(true);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -141,8 +149,9 @@ function ForgotPassword() {
                 <button
                   type="submit"
                   className="forgot-submit"
+                  disabled={busy}
                 >
-                  Send Reset Instructions →
+                  {busy ? "Sending…" : "Send Reset Instructions →"}
                 </button>
 
               </form>
@@ -160,23 +169,14 @@ function ForgotPassword() {
               <h2>Request Submitted</h2>
 
               <p>
-                Your password recovery request has been
-                recorded for:
-              </p>
-
-              <strong>{email}</strong>
-
-              <p className="forgot-success-note">
-                This is a frontend demonstration. No email
-                has actually been sent because backend
-                password recovery is not connected yet.
+                {message}
               </p>
 
               <button
                 className="forgot-submit"
                 onClick={() => {
                   setSubmitted(false);
-                  setEmail("");
+                  setMessage("");
                 }}
               >
                 Try Another Email

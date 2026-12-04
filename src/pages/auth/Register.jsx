@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { apiRequest } from "../../lib/api";
 
 function Register() {
+  const navigate = useNavigate();
+
   const [role, setRole] = useState("traveller");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -30,8 +34,10 @@ function Register() {
     setSuccess("");
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+
+    if (loading) return;
 
     if (formData.password.length < 8) {
       setError("Password must contain at least 8 characters.");
@@ -48,15 +54,42 @@ function Register() {
       return;
     }
 
-    const registrationData = {
-      ...formData,
-      role,
-    };
-
-    console.log("Registration data:", registrationData);
-
     setError("");
-    setSuccess("Your details have been validated successfully.");
+    setSuccess("");
+    setLoading(true);
+
+    try {
+      await apiRequest("/auth/register", {
+        method: "POST",
+        body: {
+          fullName: formData.name.trim(),
+          email: formData.email.trim().toLowerCase(),
+          phone: formData.phone.trim(),
+          password: formData.password,
+          confirmPassword: formData.confirmPassword,
+          role,
+        },
+      });
+
+      setSuccess(
+        "Account created successfully! Redirecting to login..."
+      );
+
+      setTimeout(() => {
+        navigate("/login", {
+          state: {
+            email: formData.email.trim().toLowerCase(),
+          },
+        });
+      }, 1500);
+
+    } catch (err) {
+      setError(
+        err.message || "Unable to connect to the server."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -337,8 +370,9 @@ function Register() {
             <button
               type="submit"
               className="register-submit"
+              disabled={loading}
             >
-              Create Account →
+              {loading ? "Creating Account..." : "Create Account →"}
             </button>
 
           </form>

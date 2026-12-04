@@ -2,10 +2,35 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const jwt = require("jsonwebtoken");
+const crypto = require("node:crypto");
+const createRateLimiter = require("../middleware/rateLimit");
+const { isEmailConfigured, sendPasswordResetEmail } = require("../services/emailService");
 const router = express.Router();
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many sign-in attempts. Please wait 15 minutes and try again.",
+  skipSuccessfulRequests: true,
+});
+const registrationLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: "Too many account creation attempts. Please try again in an hour.",
+  skipSuccessfulRequests: true,
+});
+const passwordResetLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  message: "Too many password recovery requests. Please try again in an hour.",
+});
+const resetPasswordLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: "Too many reset attempts. Please try again in an hour.",
+});
 
 // POST: Register a new user
-router.post("/register", async (req, res) => {
+router.post("/register", registrationLimiter, async (req, res) => {
   try {
     const { fullName, email, phone, password, confirmPassword, role } =
       req.body;
@@ -100,7 +125,7 @@ router.post("/register", async (req, res) => {
   }
 });
 // LOGIN USER
-router.post("/login", async (req, res) => {
+router.post("/login", loginLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -173,4 +198,84 @@ router.post("/login", async (req, res) => {
     });
   }
 });
+
+router.post("/forgot-password", passwordResetLimiter, async (req, res, next) => {
+  try {
+    if (!isEmailConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: "Password reset email is not configured. Contact the TravelMate administrator.",
+      });
+    }
+
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!email) {
+      return res.status(400).json({ success: false, message: "Enter your account email address." });
+    }
+
+    const user = await User.findOne({ email });
+    if (user) {
+      const resetToken = crypto.randomBytes(32).toString("hex");
+      user.passwordResetTokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
+      user.passwordResetExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
+      await user.save();
+      try {
+        await sendPasswordResetEmail(user, resetToken);
+      } catch (error) {
+        user.passwordResetTokenHash = undefined;
+        user.passwordResetExpiresAt = undefined;
+        await user.save();
+        throw error;
+      }
+    }
+
+    return res.status(202).json({
+      success: true,
+      message: "If an account exists for that email, password reset instructions have been sent.",
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/reset-password", resetPasswordLimiter, async (req, res, next) => {
+  try {
+    const { token, password, confirmPassword } = req.body || {};
+    if (
+      typeof token !== "string" ||
+      !/^[a-f0-9]{64}$/i.test(token) ||
+      typeof password !== "string" ||
+      password.length < 8 ||
+      password.length > 128 ||
+      password !== confirmPassword
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Provide a valid reset link and matching password of at least 8 characters.",
+      });
+    }
+
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+    const user = await User.findOne({
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpiresAt: { $gt: new Date() },
+    }).select("+passwordResetTokenHash +passwordResetExpiresAt");
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: "This password reset link is invalid or has expired. Request a new one.",
+      });
+    }
+
+    user.password = await bcrypt.hash(password, 12);
+    user.passwordResetTokenHash = undefined;
+    user.passwordResetExpiresAt = undefined;
+    await user.save();
+
+    return res.json({ success: true, message: "Your password has been reset. You can now sign in." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 module.exports = router;

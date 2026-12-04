@@ -29,3 +29,6 @@ dist-ssr
 
 # Dependencies
 node_modules/
+
+# Locally uploaded user media
+server/uploads/

@@ -1,20 +1,17 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
 
 /* =================================
    GLOBAL VARIABLES
 ================================= */
 
 :root {
-  font-family: 'DM Sans', sans-serif;
-
+  font-family: "Segoe UI", Arial, sans-serif;
   color: #1F2937;
-  background: #FFFFFF;
-
+  background: #fff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 
-  --color-white: #FFFFFF;
+  --color-white: #fff;
   --color-background: #F5F8FA;
   --color-navy: #1B365D;
   --color-blue: #005A9C;
@@ -93,40 +90,4 @@ h3,
 h4,
 p {
   overflow-wrap: break-word;
-}
-
-/* =================================
-   COMMON LAYOUT
-================================= */
-
-.container {
-  width: min(1200px, calc(100% - 2 * var(--page-gutter)));
-  margin-inline: auto;
-}
-
-section {
-  width: 100%;
-}
-
-button,
-input,
-textarea,
-select {
-  max-width: 100%;
-}
-
-/* =================================
-   RESPONSIVE GLOBAL SETTINGS
-================================= */
-
-@media (max-width: 768px) {
-  :root {
-    --page-gutter: 22px;
-  }
-}
-
-@media (max-width: 480px) {
-  :root {
-    --page-gutter: 16px;
-  }
 }
